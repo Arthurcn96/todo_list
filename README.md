@@ -50,30 +50,30 @@
 
 ## Principais Funcionalidades
 
-- ** Áreas de Trabalho Personalizadas:**
+- **Áreas de Trabalho Personalizadas:**
   - Áreas nativas de *Pessoal* e *Trabalho*, além de permitir criar **novas áreas dinâmicas** ilimitadas.
   - Seletor com preview em tempo real: escolha nome, ícones e gradientes de cores exclusivas para cada área.
   - Cada área possui suas próprias pastas e persistência independente.
 
-- ** Design Imersivo & Fluido:**
+- **Design Imersivo & Fluido:**
   - Execução em tela cheia total (`immersiveSticky`) sem barras de topo genéricas.
   - Gradiente de fundo com interpolação de cores em tempo real durante o gesto horizontal de deslize (*swipe*).
   - Cards brancos flutuantes com sombras suaves em camadas (*layered drop shadow*).
 
-- ** Navegação Gestual Inteligente:**
+- **Navegação Gestual Inteligente:**
   - *Swipe* horizontal em qualquer lugar da tela transita entre as áreas de trabalho.
   - Alternância de pastas no card via botões nos cantos inferiores (`‹` e `›`).
   - Arraste vertical para cima no card para abrir a visão detalhada com transição de expansão sem duplicidade de rotas.
 
-- ** Tarefas & Sincronização Visual:**
+- **Tarefas & Sincronização Visual:**
   - Indicadores de checkmark sincronizados dinamicamente com a paleta de cores da área ativa.
   - Reordenação intuitiva de tarefas com *drag-and-drop*.
   - Ao fechar a pasta, tarefas concluídas são organizadas automaticamente para o final.
 
-- ** Privacidade Instantânea:**
+- **Privacidade Instantânea:**
   - Opção *"Esconder tarefas"* no menu de opções aplica um efeito blur suave em tempo real sobre os títulos e checks.
 
-- ** Persistência Local 100% Offline:**
+- **Persistência Local 100% Offline:**
   - Todas as tarefas, pastas, áreas personalizadas e perfil do usuário são salvos localmente via `SharedPreferences`.
 
 ---
