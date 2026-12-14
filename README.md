@@ -76,6 +76,10 @@
 - **Persistência Local 100% Offline:**
   - Todas as tarefas, pastas, áreas personalizadas e perfil do usuário são salvos localmente via `SharedPreferences`.
 
+- ** Backup Completo:**
+  - Exporte tudo em um único `.zip`: tarefas, pastas, áreas, cores, nome e foto.
+  - Importe o arquivo para restaurar o app em outro aparelho ou recuperar um estado anterior.
+
 ---
 
 ## Tecnologias Utilizadas
@@ -85,6 +89,7 @@
 * **Tipografia:** [Google Fonts (Poppins)](https://pub.dev/packages/google_fonts)
 * **Persistência Local:** [shared_preferences](https://pub.dev/packages/shared_preferences)
 * **Seleção de Imagens:** [image_picker](https://pub.dev/packages/image_picker)
+* **Arquivos e Backup:** [file_picker](https://pub.dev/packages/file_picker) e [archive](https://pub.dev/packages/archive)
 * **Ícones:** Cupertino Icons & Material Icons
 
 ---
