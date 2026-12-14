@@ -12,6 +12,7 @@ class TasksMenuButton extends StatelessWidget {
     this.color = Colors.black26,
     this.size = 26,
     this.showHiddenOption = true,
+    this.showHideCompletedOption = false,
     this.onEditArea,
   });
 
@@ -19,9 +20,12 @@ class TasksMenuButton extends StatelessWidget {
   final Color color;
   final double size;
 
-  /// O esconder vale só para o card da tela principal; na tela aberta
+  /// O esconder (blur) vale só para o card da tela principal; na tela aberta
   /// o menu mostra apenas as opções de pastas.
   final bool showHiddenOption;
+
+  /// Opção de esconder tarefas já concluídas (tela aberta).
+  final bool showHideCompletedOption;
   final VoidCallback? onEditArea;
 
   Future<void> _handleSelected(BuildContext context, String action) async {
@@ -30,6 +34,8 @@ class TasksMenuButton extends StatelessWidget {
         onEditArea?.call();
       case 'hidden':
         controller.toggleHidden();
+      case 'hideCompleted':
+        controller.toggleHideCompleted();
       case 'selectGroup':
         await _pickGroup(context);
       case 'newGroup':
@@ -58,17 +64,13 @@ class TasksMenuButton extends StatelessWidget {
   }
 
   Future<void> _pickGroup(BuildContext context) async {
-    final groups = controller.groups;
-    final picked = await showDialog<TaskGroup>(
+    final pickedId = await showDialog<int>(
       context: context,
-      builder: (_) => _GroupPickerDialog(
-        groups: groups,
-        selected: controller.selected,
-      ),
+      builder: (_) => _GroupPickerDialog(controller: controller),
     );
-    if (picked == null) return;
+    if (pickedId == null) return;
 
-    final index = groups.indexWhere((group) => group.id == picked.id);
+    final index = controller.groups.indexWhere((group) => group.id == pickedId);
     if (index != -1) controller.select(index);
   }
 
@@ -92,6 +94,40 @@ class TasksMenuButton extends StatelessWidget {
       ),
       onSelected: (action) => _handleSelected(context, action),
       itemBuilder: (context) => [
+        if (showHideCompletedOption) ...[
+          PopupMenuItem(
+            value: 'hideCompleted',
+            child: Row(
+              children: [
+                Icon(
+                  controller.hideCompleted
+                      ? Icons.check_circle_rounded
+                      : Icons.check_circle_outline_rounded,
+                  size: 20,
+                  color: controller.hideCompleted
+                      ? kSecondaryColor
+                      : Colors.black54,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    controller.hideCompleted
+                        ? 'Mostrar concluídos'
+                        : 'Esconder concluídos',
+                    style: menuStyle,
+                  ),
+                ),
+                if (controller.hideCompleted)
+                  const Icon(
+                    Icons.check_rounded,
+                    size: 18,
+                    color: kSecondaryColor,
+                  ),
+              ],
+            ),
+          ),
+          const PopupMenuDivider(),
+        ],
         if (showHiddenOption) ...[
           PopupMenuItem(
             value: 'hidden',
@@ -196,57 +232,173 @@ class TasksMenuButton extends StatelessWidget {
   }
 }
 
-class _GroupPickerDialog extends StatelessWidget {
-  const _GroupPickerDialog({required this.groups, required this.selected});
+/// Diálogo de pastas: lista. Tocar seleciona a pasta; arrastar pelos
+/// pontinhos reorganiza a ordem das pastas.
+class _GroupPickerDialog extends StatefulWidget {
+  const _GroupPickerDialog({required this.controller});
 
-  final List<TaskGroup> groups;
-  final TaskGroup selected;
+  final TaskController controller;
 
   @override
+  State<_GroupPickerDialog> createState() => _GroupPickerDialogState();
+}
+
+class _GroupPickerDialogState extends State<_GroupPickerDialog> {
+  @override
   Widget build(BuildContext context) {
-    return SimpleDialog(
+    final controller = widget.controller;
+    final groups = controller.groups;
+    final selected = controller.selected;
+
+    return Dialog(
+      key: const Key('group-picker-dialog'),
       backgroundColor: Colors.white,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(24),
       ),
-      title: Text(
-        'Escolher pasta',
-        style: GoogleFonts.poppins(
-          fontSize: 19,
-          color: Colors.black87,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
-      children: [
-        for (final group in groups)
-          SimpleDialogOption(
-            key: Key('group-option-${group.id}'),
-            padding: const EdgeInsets.symmetric(
-              horizontal: 24,
-              vertical: 12,
-            ),
-            onPressed: () => Navigator.of(context).pop(group),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    group.name,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 22, 24, 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Escolher pasta',
                     style: GoogleFonts.poppins(
-                      fontSize: 15.5,
+                      fontSize: 19,
                       color: Colors.black87,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Arraste pelos pontinhos para reorganizar',
+                    style: GoogleFonts.poppins(
+                      fontSize: 12,
+                      color: Colors.black45,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 8),
+            Flexible(
+              child: ReorderableListView.builder(
+                key: const Key('group-picker-list'),
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                buildDefaultDragHandles: false,
+                padding: EdgeInsets.zero,
+                itemCount: groups.length,
+                onReorder: (oldIndex, newIndex) {
+                  if (oldIndex < newIndex) newIndex -= 1;
+                  controller.reorderGroup(oldIndex, newIndex);
+                  setState(() {});
+                },
+                proxyDecorator: (child, index, animation) {
+                  return AnimatedBuilder(
+                    animation: animation,
+                    builder: (context, _) {
+                      final t = Curves.easeOut.transform(animation.value);
+                      return Material(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(14),
+                        elevation: 6 * t,
+                        shadowColor: Colors.black26,
+                        child: child,
+                      );
+                    },
+                  );
+                },
+                itemBuilder: (context, index) {
+                  final group = groups[index];
+                  final isSelected = group.id == selected.id;
+
+                  return _GroupListRow(
+                    key: ValueKey('group-tile-${group.id}'),
+                    index: index,
+                    group: group,
+                    selected: isSelected,
+                    onTap: () => Navigator.of(context).pop(group.id),
+                  );
+                },
+              ),
+            ),
+            const SizedBox(height: 6),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _GroupListRow extends StatelessWidget {
+  const _GroupListRow({
+    super.key,
+    required this.index,
+    required this.group,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final int index;
+  final TaskGroup group;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        key: Key('group-option-${group.id}'),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 10, 12, 10),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  group.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.poppins(
+                    fontSize: 15.5,
+                    color: Colors.black87,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                  ),
                 ),
-                if (group.id == selected.id)
-                  const Icon(
+              ),
+              if (selected)
+                const Padding(
+                  padding: EdgeInsets.only(right: 6),
+                  child: Icon(
                     Icons.check_rounded,
                     size: 20,
                     color: kSecondaryColor,
                   ),
-              ],
-            ),
+                ),
+              ReorderableDragStartListener(
+                index: index,
+                child: Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: Icon(
+                    Icons.drag_indicator_rounded,
+                    key: Key('group-drag-${group.id}'),
+                    size: 20,
+                    color: Colors.black26,
+                  ),
+                ),
+              ),
+            ],
           ),
-      ],
+        ),
+      ),
     );
   }
 }

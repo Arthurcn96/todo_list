@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:todo_list/constants.dart';
 import 'package:todo_list/controllers/task_controller.dart';
@@ -129,12 +130,16 @@ class PessoalCard extends StatefulWidget {
     required this.onOpen,
     this.config = CategoryConfig.pessoal,
     this.onEditArea,
+    this.menuKey,
   });
 
   final TaskController controller;
   final FutureOr<void> Function(Rect cardRect) onOpen;
   final CategoryConfig config;
   final VoidCallback? onEditArea;
+
+  /// Chave para a dica guiada localizar o botão de três pontinhos do card.
+  final GlobalKey? menuKey;
 
   @override
   State<PessoalCard> createState() => _PessoalCardState();
@@ -145,6 +150,9 @@ class _PessoalCardState extends State<PessoalCard> {
   late final PageController _pageController;
   late int _lastIndex;
   bool _isOpening = false;
+
+  /// Verdadeiro enquanto a tela cheia está por cima deste card.
+  bool _isCovered = false;
   double _verticalDragDistance = 0.0;
 
   TaskController get _controller => widget.controller;
@@ -176,6 +184,9 @@ class _PessoalCardState extends State<PessoalCard> {
     if (target == _lastIndex) return;
 
     _lastIndex = target;
+    // Sob a tela cheia o card está escondido: não vale animar o carrossel
+    // dele. Ao fechar, _alignPageImmediately o alinha à pasta certa.
+    if (_isCovered) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_pageController.hasClients) return;
       final groupsCount = _controller.groups.length;
@@ -200,9 +211,7 @@ class _PessoalCardState extends State<PessoalCard> {
 
   void _handlePageChanged(int index) {
     final length = _controller.groups.length;
-    final realIndex = length > 1
-        ? (index % length + length) % length
-        : index;
+    final realIndex = length > 1 ? (index % length + length) % length : index;
     _lastIndex = realIndex;
     _controller.select(realIndex);
   }
@@ -215,10 +224,12 @@ class _PessoalCardState extends State<PessoalCard> {
     _isOpening = true;
     try {
       final result = widget.onOpen(box.localToGlobal(Offset.zero) & box.size);
+      _isCovered = true;
       if (result is Future) {
         await result;
       }
     } finally {
+      _isCovered = false;
       if (mounted) {
         _isOpening = false;
         _alignPageImmediately();
@@ -333,6 +344,7 @@ class _PessoalCardState extends State<PessoalCard> {
                           blurred: _controller.hidden,
                           config: widget.config,
                           onEditArea: widget.onEditArea,
+                          menuKey: widget.menuKey,
                         );
                       },
                     ),
@@ -378,6 +390,7 @@ class _CardGroupPage extends StatelessWidget {
     required this.blurred,
     required this.config,
     this.onEditArea,
+    this.menuKey,
   });
 
   final TaskController controller;
@@ -385,6 +398,7 @@ class _CardGroupPage extends StatelessWidget {
   final bool blurred;
   final CategoryConfig config;
   final VoidCallback? onEditArea;
+  final GlobalKey? menuKey;
 
   @override
   Widget build(BuildContext context) {
@@ -407,7 +421,8 @@ class _CardGroupPage extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Hero(
-                      tag: categoryMainTitleHeroTag(config.heroPrefix, group.id),
+                      tag:
+                          categoryMainTitleHeroTag(config.heroPrefix, group.id),
                       createRectTween: pessoalTitleRectTween,
                       flightShuttleBuilder: (
                         flightContext,
@@ -443,7 +458,8 @@ class _CardGroupPage extends StatelessWidget {
                     Align(
                       alignment: Alignment.centerLeft,
                       child: Hero(
-                        tag: categorySubtitleHeroTag(config.heroPrefix, group.id),
+                        tag: categorySubtitleHeroTag(
+                            config.heroPrefix, group.id),
                         createRectTween: pessoalTitleRectTween,
                         flightShuttleBuilder: (
                           flightContext,
@@ -481,6 +497,7 @@ class _CardGroupPage extends StatelessWidget {
                 ),
               ),
               TasksMenuButton(
+                key: menuKey,
                 controller: controller,
                 onEditArea: onEditArea,
               ),

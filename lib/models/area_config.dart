@@ -7,6 +7,7 @@ import 'package:todo_list/constants.dart';
 class AreaConfig {
   const AreaConfig({
     required this.id,
+    this.slug,
     required this.name,
     required this.icon,
     required this.primaryColor,
@@ -19,6 +20,11 @@ class AreaConfig {
   final Color primaryColor;
   final Color secondaryColor;
 
+  /// Identificador estável (não muda se o nome for editado depois). Usado
+  /// pela chave de armazenamento das áreas criadas pelo usuário; `id` pode
+  /// ser reatribuído quando o nome muda.
+  final String? slug;
+
   LinearGradient get gradient => LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
@@ -27,11 +33,56 @@ class AreaConfig {
 
   String get heroPrefix => id;
 
+  static String slugify(String name) {
+    const accents = {
+      'á': 'a',
+      'à': 'a',
+      'ã': 'a',
+      'â': 'a',
+      'ä': 'a',
+      'é': 'e',
+      'è': 'e',
+      'ê': 'e',
+      'ë': 'e',
+      'í': 'i',
+      'ì': 'i',
+      'î': 'i',
+      'ï': 'i',
+      'ó': 'o',
+      'ò': 'o',
+      'õ': 'o',
+      'ô': 'o',
+      'ö': 'o',
+      'ú': 'u',
+      'ù': 'u',
+      'û': 'u',
+      'ü': 'u',
+      'ç': 'c',
+      'ñ': 'n',
+    };
+    final buffer = StringBuffer();
+    for (final char in name.toLowerCase().split('')) {
+      buffer.write(accents[char] ?? char);
+    }
+    final cleaned = buffer
+        .toString()
+        .replaceAll(RegExp(r'[^a-z0-9]+'), '_')
+        .replaceAll(RegExp(r'^_+|_+$'), '');
+    return cleaned.isEmpty ? 'area' : cleaned;
+  }
+
+  /// Chave estável para áreas criadas pelo usuário (sem o prefixo `area_`
+  /// para não duplicar chaves antigas salvas com o `id`).
+  String get _customKey {
+    final raw = slug ?? 'area_${slugify(name)}';
+    return raw.startsWith('area_') ? raw.substring(5) : raw;
+  }
+
   String get storageKey => id == 'pessoal'
       ? 'todo_list_state_v1'
       : id == 'trabalho'
           ? 'todo_list_trabalho_state_v1'
-          : 'todo_list_area_${id}_state_v1';
+          : 'todo_list_area_${_customKey}_state_v1';
 
   CategoryConfig toCategoryConfig() => CategoryConfig(
         name: name,
@@ -44,6 +95,7 @@ class AreaConfig {
 
   AreaConfig copyWith({
     String? id,
+    String? slug,
     String? name,
     IconData? icon,
     Color? primaryColor,
@@ -51,6 +103,7 @@ class AreaConfig {
   }) {
     return AreaConfig(
       id: id ?? this.id,
+      slug: slug ?? this.slug,
       name: name ?? this.name,
       icon: icon ?? this.icon,
       primaryColor: primaryColor ?? this.primaryColor,
@@ -60,6 +113,7 @@ class AreaConfig {
 
   Map<String, dynamic> toJson() => {
         'id': id,
+        'slug': slug,
         'name': name,
         'iconCode': icon.codePoint,
         'primaryColor': primaryColor.toARGB32(),
@@ -71,7 +125,9 @@ class AreaConfig {
     final icon = _resolveIcon(code);
 
     return AreaConfig(
-      id: json['id'] as String? ?? 'area_${DateTime.now().millisecondsSinceEpoch}',
+      id: json['id'] as String? ??
+          'area_${DateTime.now().millisecondsSinceEpoch}',
+      slug: json['slug'] as String?,
       name: json['name'] as String? ?? 'Nova área',
       icon: icon,
       primaryColor: Color(json['primaryColor'] as int? ?? 0xff8a9ba8),
@@ -125,7 +181,8 @@ class AreaConfig {
       final list = jsonDecode(raw);
       if (list is List && list.isNotEmpty) {
         return list
-            .map((e) => AreaConfig.fromJson(Map<String, dynamic>.from(e as Map)))
+            .map(
+                (e) => AreaConfig.fromJson(Map<String, dynamic>.from(e as Map)))
             .toList();
       }
     } catch (_) {}

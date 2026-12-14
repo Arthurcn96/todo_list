@@ -8,6 +8,7 @@ import 'package:todo_list/constants.dart';
 import 'package:todo_list/controllers/task_controller.dart';
 import 'package:todo_list/models/user_profile.dart';
 import 'package:todo_list/screens/login/photo_crop_screen.dart';
+import 'package:todo_list/screens/onboarding/onboarding_screen.dart';
 import 'package:todo_list/screens/principal/principal_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -17,12 +18,17 @@ class LoginScreen extends StatefulWidget {
     this.initialName,
     this.initialPhotoBytes,
     this.isEditing = false,
+    this.startOnboarding = true,
   });
 
   final TaskController controller;
   final String? initialName;
   final Uint8List? initialPhotoBytes;
   final bool isEditing;
+
+  /// Primeiro acesso: depois do perfil abre o onboarding completo. Se falso
+  /// (onboarding já concluído, só o perfil foi apagado), vai direto à home.
+  final bool startOnboarding;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -99,6 +105,21 @@ class _LoginScreenState extends State<LoginScreen> {
         'userName': name,
         'photoBytes': _photoBytes,
       });
+      return;
+    }
+
+    if (widget.startOnboarding) {
+      // Primeiro acesso: depois do perfil vem o onboarding completo (que, ao
+      // terminar, leva para a tela principal já personalizada).
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(
+          builder: (_) => OnboardingScreen(
+            controller: widget.controller,
+            initialName: name,
+            initialPhotoBytes: _photoBytes,
+          ),
+        ),
+      );
       return;
     }
 

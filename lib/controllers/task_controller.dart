@@ -12,10 +12,12 @@ class TaskController extends ChangeNotifier {
     List<TaskGroup>? groups,
     int selectedIndex = 0,
     bool hidden = false,
+    bool hideCompleted = false,
     this.storageKey = _defaultStorageKey,
     List<TaskGroup>? defaultGroups,
   })  : _groups = _ensureGroups(groups, defaultGroups),
-        _hidden = hidden {
+        _hidden = hidden,
+        _hideCompleted = hideCompleted {
     _selectedIndex = selectedIndex.clamp(0, _groups.length - 1);
     _nextTaskId = _maxTaskId(_groups) + 1;
     _nextGroupId = _maxGroupId(_groups) + 1;
@@ -30,6 +32,7 @@ class TaskController extends ChangeNotifier {
   late int _nextTaskId;
   late int _nextGroupId;
   bool _hidden;
+  bool _hideCompleted;
 
   static List<TaskGroup> _ensureGroups(
     List<TaskGroup>? groups,
@@ -101,6 +104,14 @@ class TaskController extends ChangeNotifier {
 
   bool get hidden => _hidden;
 
+  bool get hideCompleted => _hideCompleted;
+
+  /// Tarefas que devem aparecer na lista (respeita "esconder concluídos").
+  List<Task> visibleTasksOf(TaskGroup group) {
+    if (!_hideCompleted) return group.tasks;
+    return group.tasks.where((task) => !task.done).toList(growable: false);
+  }
+
   int get pendingCount {
     var pending = 0;
     for (final group in _groups) {
@@ -111,8 +122,7 @@ class TaskController extends ChangeNotifier {
 
   int totalOf(TaskGroup group) => group.tasks.length;
 
-  int doneOf(TaskGroup group) =>
-      group.tasks.where((task) => task.done).length;
+  int doneOf(TaskGroup group) => group.tasks.where((task) => task.done).length;
 
   double progressOf(TaskGroup group) {
     if (group.tasks.isEmpty) return 0;
@@ -124,6 +134,21 @@ class TaskController extends ChangeNotifier {
     if (index == _selectedIndex) return;
 
     _selectedIndex = index;
+    notifyListeners();
+    _save();
+  }
+
+  /// Move a pasta de [oldIndex] para [newIndex], mantendo a pasta selecionada
+  /// selecionada (ajustando o índice dela).
+  void reorderGroup(int oldIndex, int newIndex) {
+    if (oldIndex < 0 || oldIndex >= _groups.length) return;
+    if (newIndex < 0 || newIndex >= _groups.length) return;
+    if (oldIndex == newIndex) return;
+
+    final selectedGroup = _groups[_selectedIndex];
+    final group = _groups.removeAt(oldIndex);
+    _groups.insert(newIndex, group);
+    _selectedIndex = _groups.indexOf(selectedGroup);
     notifyListeners();
     _save();
   }
@@ -254,8 +279,16 @@ class TaskController extends ChangeNotifier {
   void reorderTasks(TaskGroup group, int oldIndex, int newIndex) {
     final target = _findGroup(group.id);
     if (target == null) return;
-    if (oldIndex < 0 || oldIndex >= target.tasks.length) return;
-    if (newIndex < 0 || newIndex > target.tasks.length) return;
+
+    // Com os concluídos escondidos, os índices vêm da lista visível. Move
+    // apenas entre as tarefas visíveis e devolve cada uma ao seu lugar,
+    // preservando as concluídas onde estavam.
+    final visible = _hideCompleted
+        ? target.tasks.where((task) => !task.done).toList()
+        : List<Task>.of(target.tasks);
+
+    if (oldIndex < 0 || oldIndex >= visible.length) return;
+    if (newIndex < 0 || newIndex > visible.length) return;
 
     var adjustedNewIndex = newIndex;
     if (oldIndex < newIndex) {
@@ -263,14 +296,34 @@ class TaskController extends ChangeNotifier {
     }
     if (oldIndex == adjustedNewIndex) return;
 
-    final task = target.tasks.removeAt(oldIndex);
-    target.tasks.insert(adjustedNewIndex, task);
+    final task = visible.removeAt(oldIndex);
+    visible.insert(adjustedNewIndex, task);
+
+    if (!_hideCompleted) {
+      target.tasks
+        ..clear()
+        ..addAll(visible);
+    } else {
+      var next = 0;
+      for (var i = 0; i < target.tasks.length; i++) {
+        if (!target.tasks[i].done) {
+          target.tasks[i] = visible[next++];
+        }
+      }
+    }
+
     notifyListeners();
     _save();
   }
 
   void toggleHidden() {
     _hidden = !_hidden;
+    notifyListeners();
+    _save();
+  }
+
+  void toggleHideCompleted() {
+    _hideCompleted = !_hideCompleted;
     notifyListeners();
     _save();
   }
@@ -285,6 +338,7 @@ class TaskController extends ChangeNotifier {
   Map<String, dynamic> toJson() => {
         'selectedIndex': _selectedIndex,
         'hidden': _hidden,
+        'hideCompleted': _hideCompleted,
         'groups': _groups.map((group) => group.toJson()).toList(),
       };
 
@@ -310,6 +364,7 @@ class TaskController extends ChangeNotifier {
       groups: groups,
       selectedIndex: selectedIndex,
       hidden: json['hidden'] == true,
+      hideCompleted: json['hideCompleted'] == true,
       storageKey: storageKey,
       defaultGroups: defaultGroups,
     );
@@ -350,6 +405,10 @@ class TaskController extends ChangeNotifier {
       );
     }
   }
+
+  /// Grava o estado atual no armazenamento (usado internamente a cada
+  /// alteração e pelo onboarding ao concluir).
+  Future<void> save() => _save();
 
   Future<void> _save() async {
     try {

@@ -93,9 +93,8 @@ class _PhotoCropScreenState extends State<PhotoCropScreen> {
     try {
       await WidgetsBinding.instance.endOfFrame;
 
-      final boundary =
-          _boundaryKey.currentContext?.findRenderObject()
-              as RenderRepaintBoundary?;
+      final boundary = _boundaryKey.currentContext?.findRenderObject()
+          as RenderRepaintBoundary?;
 
       if (boundary == null) return;
 

@@ -6,16 +6,26 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:todo_list/controllers/task_controller.dart';
 import 'package:todo_list/main.dart';
+import 'package:todo_list/models/task_group.dart';
 import 'package:todo_list/models/user_profile.dart';
+import 'package:todo_list/screens/onboarding/onboarding_screen.dart';
 import 'package:todo_list/screens/pessoal/pessoal_screen.dart';
 import 'package:todo_list/screens/principal/principal_screen.dart';
+
+/// Abre a tela cheia do card e espera a transição (Hero + rota) terminar.
+Future<void> openCard(WidgetTester tester) async {
+  await tester.tap(find.byKey(const Key('pessoal-card')));
+  await tester.pumpAndSettle();
+  await tester.pump(const Duration(milliseconds: 700));
+  await tester.pumpAndSettle();
+}
 
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
   });
 
-  testWidgets('O login leva para a tela principal com o nome digitado', (
+  testWidgets('O onboarding leva para a tela principal com o nome digitado', (
     WidgetTester tester,
   ) async {
     // Área ampla: no teste as fontes reais não são carregadas e o texto
@@ -24,13 +34,23 @@ void main() {
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
 
+    // Primeiro acesso: o onboarding já é a primeira tela (sem login).
     await tester.pumpWidget(MyApp(controller: TaskController()));
+    await tester.pumpAndSettle();
 
-    expect(find.text('Bem-vindo!'), findsOneWidget);
-    expect(find.text('Começar'), findsOneWidget);
+    expect(find.text('Bem-vindo!'), findsNothing);
+    expect(find.byType(OnboardingScreen), findsOneWidget);
+    expect(find.text('Vamos lá'), findsOneWidget);
 
+    await tester.tap(find.byKey(const Key('onboarding-primary')));
+    await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('name-field')), 'Arthur');
-    await tester.tap(find.byKey(const Key('start-button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('onboarding-skip')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('onboarding-skip')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('onboarding-primary')));
     await tester.pumpAndSettle();
 
     expect(find.text('Olá, Arthur'), findsOneWidget);
@@ -70,10 +90,14 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Pessoal'));
+    // Toca no card (não no título da área no fundo do card).
+    await tester.tap(find.byKey(const Key('pessoal-card')));
+    await tester.pumpAndSettle();
+    // Espera a transição (Hero/rota) terminar por completo.
+    await tester.pump(const Duration(milliseconds: 700));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('group-subtitle-1')), findsOneWidget);
+    expect(find.byKey(const Key('pessoal-subtitle-1')), findsOneWidget);
     expect(find.byKey(const Key('add-task-button')), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('add-task-button')));
@@ -88,8 +112,14 @@ void main() {
 
     expect(find.text('Comprar café'), findsWidgets);
 
-    // Clicar no texto da tarefa abre o editor
-    await tester.tap(find.text('Comprar café').first);
+    // Clicar no texto da tarefa abre o editor (o texto também existe no card
+    // da home por baixo da tela cheia, por isso o finder é restrito à tela).
+    await tester.tap(
+      find.descendant(
+        of: find.byType(PessoalScreen),
+        matching: find.text('Comprar café'),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Editar tarefa'), findsOneWidget);
     expect(find.byKey(const Key('delete-task-button')), findsOneWidget);
@@ -154,16 +184,65 @@ void main() {
     await tester.tap(find.text('Esconder tarefas'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Pessoal'));
+    await tester.tap(find.byKey(const Key('pessoal-card')));
     await tester.pumpAndSettle();
 
     expect(find.text('Revisar o design do app'), findsOneWidget);
 
     // O menu da tela aberta não oferece o esconder.
-    await tester.tap(find.byKey(const Key('tasks-menu')));
+    await tester.tap(find.descendant(
+      of: find.byType(PessoalScreen),
+      matching: find.byKey(const Key('tasks-menu')),
+    ));
     await tester.pumpAndSettle();
     expect(find.text('Mostrar tarefas'), findsNothing);
     expect(find.text('Esconder tarefas'), findsNothing);
+  });
+
+  testWidgets('O menu da tela aberta esconde as tarefas concluídas', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: HomeScreen(userName: 'Danielli'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('pessoal-card')));
+    await tester.pumpAndSettle();
+
+    Finder naTelaAberta(String texto) => find.descendant(
+          of: find.byType(PessoalScreen),
+          matching: find.text(texto),
+        );
+    Finder menuDaTelaAberta() => find.descendant(
+          of: find.byType(PessoalScreen),
+          matching: find.byKey(const Key('tasks-menu')),
+        );
+
+    expect(naTelaAberta('Revisar o design do app'), findsOneWidget);
+    expect(naTelaAberta('Comprar mantimentos'), findsOneWidget);
+
+    await tester.tap(menuDaTelaAberta());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Esconder concluídos'));
+    await tester.pumpAndSettle();
+
+    expect(naTelaAberta('Revisar o design do app'), findsNothing);
+    expect(naTelaAberta('Comprar mantimentos'), findsOneWidget);
+
+    await tester.tap(menuDaTelaAberta());
+    await tester.pumpAndSettle();
+    expect(find.text('Mostrar concluídos'), findsOneWidget);
+    await tester.tap(find.text('Mostrar concluídos'));
+    await tester.pumpAndSettle();
+
+    expect(naTelaAberta('Revisar o design do app'), findsOneWidget);
   });
 
   testWidgets('O swipe dentro do card troca de pasta', (
@@ -251,10 +330,12 @@ void main() {
     expect(find.text('Leituras'), findsOneWidget);
 
     // Abre o card e desliza de "Leituras" de volta para "Tarefas".
-    await tester.tap(find.text('Leituras'));
+    await tester.tap(find.byKey(const Key('pessoal-card')));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 700));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('group-subtitle-2')), findsOneWidget);
+    expect(find.byKey(const Key('pessoal-subtitle-2')), findsOneWidget);
 
     await tester.drag(
       find.byKey(const Key('groups-page-view')),
@@ -262,7 +343,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('group-subtitle-1')), findsOneWidget);
+    expect(find.byKey(const Key('pessoal-subtitle-1')), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('pessoal-close')));
     await tester.pumpAndSettle();
@@ -300,7 +381,9 @@ void main() {
     expect(find.text('Olá, Dani'), findsOneWidget);
   });
 
-  testWidgets('Tarefas concluídas vão para o fim ao fechar e card menor só lista pendentes', (
+  testWidgets(
+      'Tarefas concluídas vão para o fim ao fechar e card menor só lista pendentes',
+      (
     WidgetTester tester,
   ) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -323,10 +406,18 @@ void main() {
     expect(find.text('Comprar mantimentos'), findsOneWidget);
 
     // Abre a tela cheia: nela todas as tarefas aparecem, inclusive as concluídas:
-    await tester.tap(find.text('Pessoal'));
+    await tester.tap(find.byKey(const Key('pessoal-card')));
     await tester.pumpAndSettle();
     expect(find.text('Revisar o design do app'), findsOneWidget);
-    expect(find.text('Comprar mantimentos'), findsOneWidget);
+    // A home continua visível atrás da tela cheia, então o card pequeno também
+    // mostra "Comprar mantimentos"; buscamos só dentro da tela aberta.
+    expect(
+      find.descendant(
+        of: find.byType(PessoalScreen),
+        matching: find.text('Comprar mantimentos'),
+      ),
+      findsOneWidget,
+    );
 
     // Conclui "Comprar mantimentos" na tela cheia:
     // O texto continua na mesma posição enquanto a tela cheia está aberta.
@@ -343,37 +434,49 @@ void main() {
     }
   });
 
-  testWidgets('O perfil é salvo e na reinicialização abre direto na HomeScreen', (
+  testWidgets('O perfil é salvo e na reinicialização abre direto na HomeScreen',
+      (
     WidgetTester tester,
   ) async {
     tester.view.physicalSize = const Size(500, 1200);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
 
-    // Primeira vez: sem perfil salvo, abre LoginScreen
+    // Primeira vez: sem perfil salvo, abre o onboarding direto.
     await tester.pumpWidget(MyApp(controller: TaskController()));
     await tester.pumpAndSettle();
-    expect(find.text('Bem-vindo!'), findsOneWidget);
+    expect(find.text('Bem-vindo!'), findsNothing);
+    expect(find.byType(OnboardingScreen), findsOneWidget);
 
+    // Passo de perfil: digita o nome e pula o restante.
+    await tester.tap(find.byKey(const Key('onboarding-primary')));
+    await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('name-field')), 'Arthur');
-    await tester.tap(find.byKey(const Key('start-button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('onboarding-skip')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('onboarding-skip')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('onboarding-primary')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Olá, Arthur'), findsOneWidget);
-
-    // Simula reinicialização do app carregando o perfil persistido
+    // Perfil salvo ao concluir o onboarding.
     final loadedProfile = await UserProfile.load();
     expect(loadedProfile, isNotNull);
     expect(loadedProfile!.name, 'Arthur');
 
+    expect(find.text('Olá, Arthur'), findsOneWidget);
+
+    // Simula reinicialização do app carregando o perfil persistido
     await tester.pumpWidget(MyApp(
       controller: TaskController(),
       initialProfile: loadedProfile,
     ));
     await tester.pumpAndSettle();
 
-    // Entra direto sem passar por LoginScreen:
+    // Entra direto sem passar por LoginScreen (nem onboarding de novo):
     expect(find.text('Bem-vindo!'), findsNothing);
+    expect(find.byType(OnboardingScreen), findsNothing);
     expect(find.text('Olá, Arthur'), findsOneWidget);
   });
 
@@ -422,9 +525,13 @@ void main() {
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
 
+    final controller = TaskController(groups: [
+      TaskGroup(id: 1, name: 'Tarefas'),
+      TaskGroup(id: 2, name: 'Filmes'),
+    ]);
     await tester.pumpWidget(
-      const MaterialApp(
-        home: HomeScreen(userName: 'Arthur'),
+      MaterialApp(
+        home: HomeScreen(userName: 'Arthur', controller: controller),
       ),
     );
     await tester.pumpAndSettle();
@@ -446,8 +553,7 @@ void main() {
     expect(find.text('Tarefas'), findsOneWidget);
   });
 
-  testWidgets(
-      'Swipe horizontal em cima do card branco transita para Trabalho', (
+  testWidgets('Swipe horizontal no cabeçalho do card transita para Trabalho', (
     WidgetTester tester,
   ) async {
     tester.view.physicalSize = const Size(500, 1200);
@@ -463,14 +569,46 @@ void main() {
 
     expect(find.text('Pessoal'), findsOneWidget);
 
-    // Faz o swipe horizontal DIRETAMENTE em cima do card branco:
+    // O swipe parte do cabeçalho (fora da lista de tarefas), então continua
+    // trocando de workspace:
     await tester.drag(
-      find.byKey(const Key('pessoal-card')).first,
+      find.text('Pessoal'),
       const Offset(-400, 0),
     );
     await tester.pumpAndSettle();
 
-    // Como o scroll horizontal interno do card foi desativado, o gesto transita para Trabalho!
+    expect(find.text('Trabalho'), findsOneWidget);
+  });
+
+  testWidgets('Swipe lento no cabeçalho continua trocando de workspace', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(500, 1200);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: HomeScreen(userName: 'Arthur'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final card = tester.getRect(find.byKey(const Key('pessoal-card')).first);
+    final gesture = await tester.startGesture(
+      Offset(card.center.dx, card.top + 40),
+    );
+    // Um dedo de verdade: vários passos pequenos antes de soltar.
+    for (var i = 0; i < 10; i++) {
+      await gesture.moveBy(
+        const Offset(-15, 0),
+        timeStamp: Duration(milliseconds: 20 * (i + 1)),
+      );
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    await gesture.up(timeStamp: const Duration(milliseconds: 220));
+    await tester.pumpAndSettle();
+
     expect(find.text('Trabalho'), findsOneWidget);
   });
 
@@ -521,5 +659,92 @@ void main() {
 
     // A nova área agora está ativa e visível no carrossel:
     expect(find.text('Faculdade'), findsOneWidget);
+  });
+
+  testWidgets('Puxar para baixo em cima da lista fecha a tela cheia de tarefas',
+      (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(500, 1200);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: HomeScreen(userName: 'Arthur'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('pessoal-card')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('pessoal-close')), findsOneWidget);
+
+    // O gesto começa na área da lista de tarefas, não no título.
+    await tester.drag(
+      find.byKey(const Key('groups-page-view')).first,
+      const Offset(0, 220),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('pessoal-close')), findsNothing);
+    expect(find.text('Olá, Arthur'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Arrastar para baixo não troca de pasta na tela cheia de tarefas',
+      (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(500, 1200);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final controller = TaskController(
+      groups: [
+        TaskGroup(id: 1, name: 'Tarefas'),
+        TaskGroup(id: 2, name: 'Filmes'),
+      ],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomeScreen(userName: 'Arthur', controller: controller),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('pessoal-card')));
+    await tester.pumpAndSettle();
+
+    // Vai para a pasta "Filmes" deslizando para o lado.
+    await tester.drag(
+      find.byKey(const Key('groups-page-view')).first,
+      const Offset(-400, 0),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byType(PessoalScreen),
+        matching: find.text('Filmes'),
+      ),
+      findsOneWidget,
+    );
+
+    // Um arrasto diagonal bem para o lado, mas ainda mais para baixo, deve
+    // fechar a tela e manter a pasta "Filmes" — nunca trocar as duas coisas.
+    // Começa pelo título porque ali não há lista vertical para disputar o gesto.
+    await tester.drag(
+      find.descendant(
+        of: find.byType(PessoalScreen),
+        matching: find.text('Pessoal'),
+      ),
+      const Offset(320, 320),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('pessoal-close')), findsNothing);
+    expect(find.text('Olá, Arthur'), findsOneWidget);
+    expect(controller.selectedIndex, 1);
+    expect(tester.takeException(), isNull);
   });
 }

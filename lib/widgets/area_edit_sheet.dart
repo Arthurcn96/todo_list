@@ -88,11 +88,21 @@ class _AreaEditSheetState extends State<AreaEditSheet> {
     final rawName = _nameController.text.trim();
     final finalName = rawName.isEmpty ? 'Nova área' : rawName;
 
-    final id = widget.initialArea?.id ??
-        'area_${DateTime.now().millisecondsSinceEpoch}';
+    final existing = widget.initialArea;
+    // Área personalizada: o `id` acompanha o nome (chave de ordenação e de
+    // seleção), mas a chave de armazenamento fica estável em `slug` — renomear
+    // não perde as tarefas. Pessoal e Trabalho mantêm o id fixo.
+    final id = existing == null
+        ? 'area_${DateTime.now().millisecondsSinceEpoch}'
+        : (existing.id == 'pessoal' || existing.id == 'trabalho')
+            ? existing.id
+            : 'area_${AreaConfig.slugify(finalName)}_${existing.id.split('_').last}';
+    final slug = existing?.slug ??
+        (existing == null ? null : AreaConfig.slugify(existing.name));
 
     final result = AreaConfig(
       id: id,
+      slug: slug,
       name: finalName,
       icon: _selectedIcon,
       primaryColor: _primaryColor,
@@ -179,15 +189,17 @@ class _AreaEditSheetState extends State<AreaEditSheet> {
             // Título do Sheet
             Row(
               children: [
-                Text(
-                  _isEditing ? 'Editar área' : 'Criar nova área',
-                  style: GoogleFonts.poppins(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w600,
-                    color: Colors.black87,
+                Expanded(
+                  child: Text(
+                    _isEditing ? 'Editar área' : 'Criar nova área',
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.poppins(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.black87,
+                    ),
                   ),
                 ),
-                const Spacer(),
                 IconButton(
                   icon: const Icon(Icons.close_rounded, color: Colors.black45),
                   onPressed: () => Navigator.of(context).pop(),
@@ -322,7 +334,8 @@ class _AreaEditSheetState extends State<AreaEditSheet> {
                             ? _secondaryColor.withValues(alpha: 0.15)
                             : const Color(0xfff5f6f8),
                         border: Border.all(
-                          color: isSelected ? _secondaryColor : Colors.transparent,
+                          color:
+                              isSelected ? _secondaryColor : Colors.transparent,
                           width: 2,
                         ),
                         borderRadius: BorderRadius.circular(12),

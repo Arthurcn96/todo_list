@@ -10,12 +10,21 @@ class DefaultWelcome extends StatelessWidget {
     this.photoBytes,
     this.pendingTasks,
     this.onTapAvatar,
+    this.avatarKey,
+    this.onFirstAvatarTap,
   });
+
+  /// Chamado uma vez no primeiro toque na foto (ex.: abrir a dica guiada
+  /// do perfil). Se retornar `true`, consome o toque.
+  final bool Function()? onFirstAvatarTap;
 
   final String userName;
   final Uint8List? photoBytes;
   final int? pendingTasks;
   final VoidCallback? onTapAvatar;
+
+  /// Chave para a dica guiada localizar a foto do perfil.
+  final GlobalKey? avatarKey;
 
   String get _tasksLabel {
     final pending = pendingTasks;
@@ -133,36 +142,42 @@ class DefaultWelcome extends StatelessWidget {
   }
 
   Widget _buildAvatar() {
-    return GestureDetector(
-      key: const Key('profile-avatar-button'),
-      onTap: onTapAvatar,
-      child: Container(
-        width: 60,
-        height: 60,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: Colors.white.withValues(alpha: 0.22),
-          border: Border.all(
-            color: Colors.white.withValues(alpha: 0.75),
-            width: 2,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.12),
-              blurRadius: 16,
-              offset: const Offset(0, 8),
+    return KeyedSubtree(
+      key: avatarKey,
+      child: GestureDetector(
+        key: const Key('profile-avatar-button'),
+        onTap: () {
+          final consumed = onFirstAvatarTap?.call() ?? false;
+          if (!consumed) onTapAvatar?.call();
+        },
+        child: Container(
+          width: 60,
+          height: 60,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: Colors.white.withValues(alpha: 0.22),
+            border: Border.all(
+              color: Colors.white.withValues(alpha: 0.75),
+              width: 2,
             ),
-          ],
-          image: photoBytes == null
-              ? null
-              : DecorationImage(
-                  fit: BoxFit.cover,
-                  image: MemoryImage(photoBytes!),
-                ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.12),
+                blurRadius: 16,
+                offset: const Offset(0, 8),
+              ),
+            ],
+            image: photoBytes == null
+                ? null
+                : DecorationImage(
+                    fit: BoxFit.cover,
+                    image: MemoryImage(photoBytes!),
+                  ),
+          ),
+          child: photoBytes == null
+              ? const Icon(Icons.person_rounded, color: Colors.white, size: 30)
+              : null,
         ),
-        child: photoBytes == null
-            ? const Icon(Icons.person_rounded, color: Colors.white, size: 30)
-            : null,
       ),
     );
   }
